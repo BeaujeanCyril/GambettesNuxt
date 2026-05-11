@@ -1,0 +1,151 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["multiSchema"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  schemas  = ["gambettes"]
+}
+
+// Profil utilisateur (1 par compte Keycloak)
+model Profile {
+  id              Int       @id @default(autoincrement())
+  keycloakUserId  String    @unique
+  // Objectifs quotidiens
+  hydrationGoalMl Int       @default(2000)
+  stepsGoal       Int       @default(10000)
+  skipGoalSec     Int       @default(600)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  exercises       Exercise[]
+  programs        Program[]
+  hydrationLogs   HydrationLog[]
+  stepsLogs       StepsLog[]
+  exerciseLogs    ExerciseLog[]
+  skipLogs        SkipLog[]
+
+  @@schema("gambettes")
+}
+
+// Catalogue personnel d'exercices
+model Exercise {
+  id                  Int       @id @default(autoincrement())
+  profileId           Int
+  profile             Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  name                String
+  emoji               String    @default("💪")
+  type                String    // "weights" | "calisthenics" | "cardio"
+  // Spec par défaut (utilisée comme pré-remplissage dans les logs)
+  defaultSets         Int?
+  defaultReps         Int?
+  defaultWeightKg     Float?
+  defaultDurationSec  Int?
+  notes               String?
+  position            Int       @default(0)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  programItems        ProgramItem[]
+  exerciseLogs        ExerciseLog[]
+
+  @@schema("gambettes")
+}
+
+// Programme (collection d'exercices, optionnellement liée à des jours de semaine)
+model Program {
+  id          Int            @id @default(autoincrement())
+  profileId   Int
+  profile     Profile        @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  name        String
+  emoji       String         @default("📋")
+  // CSV des jours assignés : "1,3,5" = lundi/mercredi/vendredi (1=Lun, 7=Dim)
+  daysOfWeek  String?
+  position    Int            @default(0)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  items       ProgramItem[]
+
+  @@schema("gambettes")
+}
+
+// Exercice à l'intérieur d'un programme avec sa spec
+model ProgramItem {
+  id          Int       @id @default(autoincrement())
+  programId   Int
+  program     Program   @relation(fields: [programId], references: [id], onDelete: Cascade)
+  exerciseId  Int
+  exercise    Exercise  @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+  // Override des defaults de l'exercice pour ce programme
+  sets        Int?
+  reps        Int?
+  weightKg    Float?
+  durationSec Int?
+  position    Int       @default(0)
+
+  @@schema("gambettes")
+}
+
+// Log d'hydratation (1 entrée par dose)
+model HydrationLog {
+  id          Int       @id @default(autoincrement())
+  profileId   Int
+  profile     Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  date        DateTime  // jour concerné (00:00 local)
+  kind        String    // "water" | "tea" | "coffee"
+  amountMl    Int
+  createdAt   DateTime  @default(now())
+
+  @@index([profileId, date])
+  @@schema("gambettes")
+}
+
+// Log de pas (1 entrée par jour, upsert)
+model StepsLog {
+  id          Int       @id @default(autoincrement())
+  profileId   Int
+  profile     Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  date        DateTime
+  steps       Int
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([profileId, date])
+  @@schema("gambettes")
+}
+
+// Log d'exercice effectué
+model ExerciseLog {
+  id          Int       @id @default(autoincrement())
+  profileId   Int
+  profile     Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  exerciseId  Int
+  exercise    Exercise  @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+  date        DateTime
+  sets        Int?
+  reps        Int?
+  weightKg    Float?
+  durationSec Int?
+  notes       String?
+  createdAt   DateTime  @default(now())
+
+  @@index([profileId, date])
+  @@schema("gambettes")
+}
+
+// Log corde à sauter (1 entrée par session)
+model SkipLog {
+  id           Int       @id @default(autoincrement())
+  profileId    Int
+  profile      Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  date         DateTime
+  durationSec  Int
+  jumps        Int?
+  createdAt    DateTime  @default(now())
+
+  @@index([profileId, date])
+  @@schema("gambettes")
+}
